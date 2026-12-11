@@ -49,6 +49,14 @@ if !coreOnly {
                 // diagnostics coming from future SDK annotation changes stay warnings rather than
                 // hard errors. NeumannCore uses full Swift 6 mode.
                 .swiftLanguageMode(.v5),
+            ],
+            linkerSettings: [
+                // The Linux toolchain records the deployment target (17.0) as the SDK version.
+                // iOS then treats the app as built with an old SDK and shows the pre-iOS 26
+                // tab bar instead of the floating Liquid Glass one. State the real SDK here;
+                // the minimum stays iOS 17.
+                .unsafeFlags(["-Xlinker", "-platform_version", "-Xlinker", "ios",
+                              "-Xlinker", "17.0", "-Xlinker", "27.1"]),
             ]
         )
     )
