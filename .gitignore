@@ -1,0 +1,24 @@
+# --- from the `xtool new` template ---
+.DS_Store
+/.build
+/Packages
+xcuserdata/
+DerivedData/
+.swiftpm/configuration/registries.json
+.swiftpm/xcode/package.xcworkspace/contents.xcworkspacedata
+.netrc
+
+# xtool build output (the .app / .ipa end up here)
+/xtool
+
+# --- extra ---
+.swiftpm/
+*.ipa
+*.app/
+*.dSYM/
+*.xcarchive
+.sourcekit-lsp/
+Package.resolved
+.vscode/
+.idea/
+__pycache__/

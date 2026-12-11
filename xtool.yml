@@ -1,0 +1,14 @@
+version: 1
+
+# Change this to your own reverse-DNS identifier if you like.
+# (When signing with a free Apple ID, xtool automatically prefixes it, e.g. XTL-1234.hu.neumann.NeumannMap.)
+bundleID: hu.neumann.NeumannMap
+
+# The single library product in Package.swift that becomes the app.
+product: NeumannMap
+
+# Extra Info.plist keys (display name, Hungarian localisation, orientations), merged by xtool.
+infoPath: Resources/Info.plist
+
+# 1024×1024 PNG app icon.
+iconPath: Resources/AppIcon.png

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- Name shown under the icon on the Home Screen (kept short so it is not truncated). -->
+    <key>CFBundleDisplayName</key>
+    <string>Neumann</string>
+
+    <!-- The app is Hungarian only: system-provided UI (search "Mégsem", etc.) follows this. -->
+    <key>CFBundleDevelopmentRegion</key>
+    <string>hu</string>
+    <key>CFBundleLocalizations</key>
+    <array>
+        <string>hu</string>
+    </array>
+
+    <key>CFBundleShortVersionString</key>
+    <string>1.0.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+
+    <!-- The ground floor plan is wide, so landscape is allowed on iPhone too. -->
+    <key>UISupportedInterfaceOrientations</key>
+    <array>
+        <string>UIInterfaceOrientationPortrait</string>
+        <string>UIInterfaceOrientationLandscapeLeft</string>
+        <string>UIInterfaceOrientationLandscapeRight</string>
+    </array>
+
+    <key>ITSAppUsesNonExemptEncryption</key>
+    <false/>
+</dict>
+</plist>
