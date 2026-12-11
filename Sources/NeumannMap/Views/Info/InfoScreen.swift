@@ -29,10 +29,11 @@ struct InfoScreen: View {
                             model.selectedTab = .map
                         } label: {
                             HStack {
-                                Label(floor.name, systemImage: "square.stack.3d.up.fill")
+                                FloorLabel(floor: floor)
                                     .foregroundStyle(.primary)
                                 Spacer()
                                 Text("\(SchoolCatalog.roomCount(on: floor)) helyiség")
+                                    .monospacedDigit()
                                     .foregroundStyle(.secondary)
                             }
                         }
@@ -40,32 +41,32 @@ struct InfoScreen: View {
                 }
 
                 Section("Jelmagyarázat") {
-                    ForEach(RoomKind.allCases.filter(\.isSelectable)) { kind in
-                        HStack(spacing: 12) {
-                            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                .fill(kind.fill(for: scheme))
-                                .frame(width: 22, height: 22)
-                            Image(systemName: kind.symbolName)
-                                .frame(width: 24)
-                                .foregroundStyle(kind.tint)
-                            Text(kind.displayName)
-                        }
+                    ForEach(MapCategory.allCases) { category in
+                        LegendRow(category: category)
                     }
-                    HStack(spacing: 12) {
-                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    HStack(spacing: 10) {
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
                             .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
                             .foregroundStyle(.secondary)
-                            .frame(width: 22, height: 22)
-                        Image(systemName: "square.dashed")
-                            .frame(width: 24)
+                            .frame(width: 16, height: 16)
+                        Text("Légtér, felirat nélküli terület")
+                            .font(.subheadline)
                             .foregroundStyle(.secondary)
-                        Text("Felirat nélküli terület / légtér")
+                    }
+                    HStack(spacing: 10) {
+                        Image(systemName: "arrowtriangle.right.fill")
+                            .font(.system(size: 11))
+                            .foregroundStyle(Palette.accent)
+                            .frame(width: 16, height: 16)
+                        Text("Bejárat (a földszinti alaprajz álló képernyőn elforgatva jelenik meg)")
+                            .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
                 }
 
                 Section("Használat") {
                     usage("hand.pinch", "Két ujjal nagyíts vagy kicsinyíts – a feliratok mindig élesek maradnak.")
+                    usage("square.stack.3d.up", "Az emeletet a térkép alján váltod: Földszint, I. emelet, II. emelet.")
                     usage("hand.draw", "Egy ujjal húzva mozgathatod az alaprajzot.")
                     usage("hand.tap", "Dupla koppintás: nagyítás, illetve vissza a teljes nézetre.")
                     usage("hand.point.up.left", "Koppints egy helyiségre a részletekért.")
@@ -102,24 +103,48 @@ struct InfoScreen: View {
         }
     }
 
+    /// The ground floor drawn small: the app's own material instead of a decoration.
     private var heroCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Image(systemName: "building.columns.fill")
-                .font(.system(size: 34, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.95))
-            Text(SchoolCatalog.schoolName)
-                .font(.title3.weight(.bold))
-                .foregroundStyle(.white)
-                .fixedSize(horizontal: false, vertical: true)
-            Text("\(SchoolCatalog.city) · interaktív alaprajz és teremkereső")
-                .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.85))
+        VStack(alignment: .leading, spacing: 16) {
+            GeometryReader { proxy in
+                let plan = SchoolCatalog.plan(for: .ground)
+                let layout = PlanLayout(
+                    plan: plan,
+                    viewSize: proxy.size,
+                    insets: EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4),
+                    allowsRotation: false
+                )
+                PlanCanvas(
+                    plan: plan,
+                    layout: layout,
+                    zoom: 1,
+                    offset: .zero,
+                    highlightedRoomID: nil,
+                    scheme: scheme,
+                    reduceMotion: true,
+                    overlay: RouteOverlay()
+                )
+            }
+            .frame(height: 188)
+            .background(Palette.mapBackground(scheme), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(SchoolCatalog.schoolName)
+                    .font(.headline)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("\(SchoolCatalog.city) · alaprajzok és teremkereső, \(Floor.allCases.count) szint")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 4)
         }
-        .padding(20)
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(Palette.accentGradient)
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(Color(uiColor: .secondarySystemGroupedBackground))
         }
         .accessibilityElement(children: .combine)
     }
@@ -129,7 +154,7 @@ struct InfoScreen: View {
             Text(text)
         } icon: {
             Image(systemName: systemImage)
-                .foregroundStyle(Palette.accent)
+                .foregroundStyle(.secondary)
         }
     }
 }

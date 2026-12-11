@@ -46,11 +46,11 @@ struct GlassSurfaceModifier<S: Shape>: ViewModifier {
 
     private func materialFallback(_ content: Content) -> some View {
         content
-            .background(.ultraThinMaterial, in: shape)
+            .background(.regularMaterial, in: shape)
             .overlay {
-                shape.stroke(Color.white.opacity(0.25), lineWidth: 0.5)
+                shape.stroke(Color.primary.opacity(0.08), lineWidth: 0.5)
             }
-            .shadow(color: Color.black.opacity(0.14), radius: 14, x: 0, y: 6)
+            .shadow(color: Color.black.opacity(0.10), radius: 10, x: 0, y: 4)
     }
 }
 

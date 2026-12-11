@@ -4,13 +4,15 @@ import NeumannCore
 /// Draws one floor into a `Canvas` graphics context.
 ///
 /// Everything is drawn in *view* coordinates (rather than scaling a pre-drawn picture), so
-/// shapes and text stay razor sharp at every zoom level and labels can choose a legible size.
+/// shapes and text stay sharp at every zoom level, labels stay upright when the plan is
+/// turned, and each label can choose a legible size.
 struct FloorPlanRenderer {
     let plan: FloorPlan
     let layout: PlanLayout
     let viewport: MapViewport
     let highlightedRoomID: String?
     let scheme: ColorScheme
+    var overlay = RouteOverlay()
 
     func draw(in context: inout GraphicsContext, size: CGSize) {
         let s = layout.scale(viewport)
@@ -20,12 +22,41 @@ struct FloorPlanRenderer {
         drawRooms(in: &context, scale: s, visible: visible)
         drawLabels(in: &context, scale: s, visible: visible)
         drawMarkers(in: &context, scale: s)
+        drawRoute(in: &context)
+    }
+
+    // MARK: - Route
+
+    private func drawRoute(in context: inout GraphicsContext) {
+        let casing = Color(light: 0xFFFFFF, dark: 0x0E1115)
+        for line in overlay.lines where line.count > 1 {
+            var path = Path()
+            path.addLines(line.map { layout.viewPoint($0, viewport) })
+            context.stroke(path, with: .color(casing),
+                           style: StrokeStyle(lineWidth: 8, lineCap: .round, lineJoin: .round))
+            context.stroke(path, with: .color(Palette.highlight),
+                           style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+        }
+
+        func dot(_ point: PlanPoint, radius: CGFloat, color: Color) {
+            let c = layout.viewPoint(point, viewport)
+            let circle = Path(ellipseIn: CGRect(x: c.x - radius, y: c.y - radius,
+                                                width: radius * 2, height: radius * 2))
+            context.fill(circle, with: .color(color))
+            context.stroke(circle, with: .color(casing), lineWidth: 3)
+        }
+        if let goal = overlay.goal {
+            dot(goal, radius: 9, color: Palette.highlight)
+        }
+        if let here = overlay.here {
+            dot(here, radius: 8, color: Palette.accent)
+        }
     }
 
     // MARK: - Building footprint (corridors)
 
     private func drawFootprint(in context: inout GraphicsContext, scale s: CGFloat) {
-        let radius = min(12, max(3, 0.8 * s))
+        let radius = min(10, max(2, 0.6 * s))
         var footprint = Path()
         for corridor in plan.corridors {
             footprint.addRoundedRect(
@@ -34,48 +65,55 @@ struct FloorPlanRenderer {
                 style: .continuous
             )
         }
-        let shadowOpacity = scheme == .dark ? 0.45 : 0.14
-        context.drawLayer { layer in
-            layer.addFilter(.shadow(color: Color.black.opacity(shadowOpacity), radius: 16, x: 0, y: 8))
-            layer.fill(footprint, with: .color(Palette.corridor(scheme)))
+        if scheme == .light {
+            context.drawLayer { layer in
+                layer.addFilter(.shadow(color: Color.black.opacity(0.08), radius: 8, x: 0, y: 2))
+                layer.fill(footprint, with: .color(Palette.footprint(scheme)))
+            }
+        } else {
+            context.fill(footprint, with: .color(Palette.footprint(scheme)))
         }
-        context.stroke(footprint, with: .color(Palette.corridorStroke(scheme)), lineWidth: 1)
+        context.stroke(footprint, with: .color(Palette.footprintStroke(scheme)), lineWidth: 1)
     }
 
     // MARK: - Rooms
 
     private func drawRooms(in context: inout GraphicsContext, scale s: CGFloat, visible: CGRect) {
-        let gap = min(2.2, max(0.8, 0.2 * s))
-        let radius = min(8, max(1.5, 0.45 * s))
+        let gap = min(2, max(0.75, 0.18 * s))
+        let radius = min(6, max(1.5, 0.35 * s))
         let isSomethingHighlighted = highlightedRoomID != nil
 
         for room in plan.rooms {
             let rect = layout.viewRect(room.frame, viewport).insetBy(dx: gap / 2, dy: gap / 2)
             guard rect.width > 0.5, rect.height > 0.5, rect.intersects(visible) else { continue }
             let path = Path(roundedRect: rect, cornerRadius: radius, style: .continuous)
-            let fill = room.kind.fill(for: scheme)
+            let category = room.kind.category
+            let fill = category.fill(for: scheme)
+            let ink = category.ink(for: scheme)
 
-            if room.kind == .void {
-                // Unlabelled void/light well on the upper floors: hatched, dashed outline.
-                context.fill(path, with: .color(fill.opacity(0.30)))
+            switch room.kind {
+            case .void:
+                // Unlabelled void / light well on the upper floors: hatched, dashed outline.
+                context.fill(path, with: .color(fill.opacity(0.35)))
                 drawHatch(in: rect, clippedTo: path, context: &context,
-                          color: fill.opacity(0.55), spacing: max(7, 1.1 * s))
-                context.stroke(path, with: .color(fill.opacity(0.9)),
+                          color: ink.opacity(0.14), spacing: max(6, 0.9 * s))
+                context.stroke(path, with: .color(ink.opacity(0.25)),
                                style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
                 continue
+            case .unlabeled:
+                // Boxes without a label on the paper plan: present, but quiet.
+                context.fill(path, with: .color(fill.opacity(scheme == .dark ? 0.7 : 0.8)))
+                context.stroke(path, with: .color(Palette.roomStroke(scheme)), lineWidth: 0.5)
+                continue
+            default:
+                break
             }
 
             let isHighlighted = room.id == highlightedRoomID
-            let opacity: Double = (isSomethingHighlighted && !isHighlighted) ? 0.62 : 1
+            let opacity: Double = (isSomethingHighlighted && !isHighlighted) ? 0.55 : 1
             context.fill(path, with: .color(fill.opacity(opacity)))
-
-            if room.kind != .unlabeled {
-                // Gentle top sheen so the blocks read as tiles rather than flat boxes.
-                context.fill(path, with: .linearGradient(
-                    Gradient(colors: [Color.white.opacity(scheme == .dark ? 0.06 : 0.16), Color.white.opacity(0)]),
-                    startPoint: CGPoint(x: rect.midX, y: rect.minY),
-                    endPoint: CGPoint(x: rect.midX, y: rect.maxY)
-                ))
+            if room.kind == .stairs {
+                drawSteps(in: rect, clippedTo: path, context: &context, color: ink.opacity(0.22 * opacity), scale: s)
             }
             context.stroke(path, with: .color(Palette.roomStroke(scheme)), lineWidth: 0.75)
         }
@@ -96,31 +134,77 @@ struct FloorPlanRenderer {
         }
     }
 
+    /// Treads across the long side, so a staircase reads as one without a label.
+    private func drawSteps(in rect: CGRect, clippedTo path: Path, context: inout GraphicsContext,
+                           color: Color, scale s: CGFloat) {
+        let spacing = max(3, 0.55 * s)
+        var steps = Path()
+        if rect.height >= rect.width {
+            var y = rect.minY + spacing
+            while y < rect.maxY {
+                steps.move(to: CGPoint(x: rect.minX, y: y))
+                steps.addLine(to: CGPoint(x: rect.maxX, y: y))
+                y += spacing
+            }
+        } else {
+            var x = rect.minX + spacing
+            while x < rect.maxX {
+                steps.move(to: CGPoint(x: x, y: rect.minY))
+                steps.addLine(to: CGPoint(x: x, y: rect.maxY))
+                x += spacing
+            }
+        }
+        context.drawLayer { layer in
+            layer.clip(to: path)
+            layer.stroke(steps, with: .color(color), lineWidth: 1)
+        }
+    }
+
     // MARK: - Labels
 
     private func drawLabels(in context: inout GraphicsContext, scale s: CGFloat, visible: CGRect) {
         // Preferred size grows with zoom but stays within a legible range.
-        let preferred = min(18, max(9, 5 + 1.25 * s))
+        let preferred = min(17, max(9, 4 + 1.2 * s))
 
         for room in plan.rooms where room.isSelectable {
-            let rect = layout.viewRect(room.frame, viewport).insetBy(dx: 3, dy: 2)
-            guard rect.width > 10, rect.height > 8, rect.intersects(visible) else { continue }
+            let rect = layout.viewRect(room.frame, viewport).insetBy(dx: 2.5, dy: 2)
+            guard rect.width > 8, rect.height > 7, rect.intersects(visible) else { continue }
+            let ink = room.kind.category.ink(for: scheme)
+            let isTall = rect.height > rect.width * 1.5
 
-            // Tall, narrow rooms (stairs, locker strips) get vertical text, like on the paper plan.
-            let vertical = rect.height > rect.width * 1.8
-            let box = vertical ? CGSize(width: rect.height, height: rect.width) : rect.size
-            let color = room.kind.labelColor(for: scheme)
-
-            guard let label = LabelFitter.fit(room: room, in: box, preferredSize: preferred, context: context, color: color) else {
-                continue
+            // 1. Upright text at a comfortable size.
+            // 2. Tall strips (stairs, locker rows): text along the strip, like on the paper plan.
+            // 3. Upright text down to the smallest size.
+            // 4. Nothing fits: the room type's symbol, so no box is left blank.
+            if let label = LabelFitter.fit(room: room, in: rect.size, preferredSize: preferred,
+                                           minimumSize: 8.5, context: context, color: ink) {
+                draw(label, at: rect, vertical: false, in: &context)
+            } else if isTall, let label = LabelFitter.fit(room: room, in: CGSize(width: rect.height, height: rect.width),
+                                                          preferredSize: preferred, minimumSize: 7,
+                                                          context: context, color: ink) {
+                draw(label, at: rect, vertical: true, in: &context)
+            } else if let label = LabelFitter.fit(room: room, in: rect.size, preferredSize: 8.5,
+                                                  minimumSize: 7, context: context, color: ink) {
+                draw(label, at: rect, vertical: false, in: &context)
+            } else if min(rect.width, rect.height) >= 9 {
+                let symbolSize = min(14, min(rect.width, rect.height) * 0.7)
+                var symbol = context.resolve(
+                    Text(Image(systemName: room.kind.symbolName)).font(.system(size: symbolSize, weight: .medium))
+                )
+                symbol.shading = .color(ink.opacity(0.85))
+                context.draw(symbol, at: CGPoint(x: rect.midX, y: rect.midY), anchor: .center)
             }
-            var layer = context
-            layer.translateBy(x: rect.midX, y: rect.midY)
-            if vertical {
-                layer.rotate(by: .degrees(-90))
-            }
-            label.draw(in: &layer)
         }
+    }
+
+    private func draw(_ label: LabelFitter.FittedLabel, at rect: CGRect, vertical: Bool,
+                      in context: inout GraphicsContext) {
+        var layer = context
+        layer.translateBy(x: rect.midX, y: rect.midY)
+        if vertical {
+            layer.rotate(by: .degrees(-90))
+        }
+        label.draw(in: &layer)
     }
 
     // MARK: - Markers
@@ -129,21 +213,34 @@ struct FloorPlanRenderer {
         for marker in plan.markers {
             switch marker.kind {
             case .entrance:
+                // The entrance arrow points into the building (plan north), turned with the plan.
                 let tip = layout.viewPoint(marker.position, viewport)
-                let size = min(14, max(7, 1.5 * s))
+                let d = layout.orientedVector(dx: 0, dy: -1)
+                let normal = CGVector(dx: -d.dy, dy: d.dx)
+                let size = min(12, max(6, 1.3 * s))
+                let base = CGPoint(x: tip.x - d.dx * size * 1.3, y: tip.y - d.dy * size * 1.3)
+
                 var arrow = Path()
-                arrow.move(to: CGPoint(x: tip.x, y: tip.y + 1))
-                arrow.addLine(to: CGPoint(x: tip.x - size * 0.75, y: tip.y + size * 1.25))
-                arrow.addLine(to: CGPoint(x: tip.x + size * 0.75, y: tip.y + size * 1.25))
+                arrow.move(to: CGPoint(x: tip.x - d.dx, y: tip.y - d.dy))
+                arrow.addLine(to: CGPoint(x: base.x + normal.dx * size * 0.75, y: base.y + normal.dy * size * 0.75))
+                arrow.addLine(to: CGPoint(x: base.x - normal.dx * size * 0.75, y: base.y - normal.dy * size * 0.75))
                 arrow.closeSubpath()
                 context.fill(arrow, with: .color(Palette.accent))
 
-                let fontSize = min(15, max(10, 4 + 1.1 * s))
+                let fontSize = min(15, max(11, 4 + 1.0 * s))
                 var text = context.resolve(
-                    Text(marker.label).font(.system(size: fontSize, weight: .bold, design: .rounded))
+                    Text(marker.label).font(.system(size: fontSize, weight: .semibold))
                 )
-                text.shading = .color(scheme == .dark ? Palette.accentSecondary : Palette.accent)
-                context.draw(text, at: CGPoint(x: tip.x, y: tip.y + size * 1.25 + 2), anchor: .top)
+                text.shading = .color(Palette.accent)
+                let gap: CGFloat = 4
+                let anchorPoint = CGPoint(x: base.x - d.dx * gap, y: base.y - d.dy * gap)
+                let anchor: UnitPoint
+                if abs(d.dx) > abs(d.dy) {
+                    anchor = d.dx > 0 ? .trailing : .leading
+                } else {
+                    anchor = d.dy < 0 ? .top : .bottom
+                }
+                context.draw(text, at: anchorPoint, anchor: anchor)
             }
         }
     }
@@ -175,26 +272,26 @@ enum LabelFitter {
         let lines: [(String, CGFloat, Font.Weight)]
     }
 
-    static func fit(room: Room, in box: CGSize, preferredSize: CGFloat,
+    static func fit(room: Room, in box: CGSize, preferredSize: CGFloat, minimumSize: CGFloat,
                     context: GraphicsContext, color: Color) -> FittedLabel? {
         let primary = room.mapPrimaryLabel
         let secondary = room.mapSecondaryLabel
         let hasNumber = room.number != nil
-        let primaryWeight: Font.Weight = hasNumber ? .bold : .semibold
+        let primaryWeight: Font.Weight = .semibold
 
         var full: [Candidate] = []
         var reduced: [Candidate] = []
 
         if let secondary {
-            full.append(Candidate(lines: [(primary, 1, primaryWeight), (secondary, 0.72, .medium)]))
+            full.append(Candidate(lines: [(primary, 1, primaryWeight), (secondary, 0.76, .regular)]))
             if let parts = splitInTwo(secondary) {
-                full.append(Candidate(lines: [(primary, 1, primaryWeight), (parts.0, 0.72, .medium), (parts.1, 0.72, .medium)]))
+                full.append(Candidate(lines: [(primary, 1, primaryWeight), (parts.0, 0.76, .regular), (parts.1, 0.76, .regular)]))
             }
             reduced.append(Candidate(lines: [(primary, 1, primaryWeight)]))
         } else {
-            full.append(Candidate(lines: [(primary, hasNumber ? 1 : 0.82, primaryWeight)]))
+            full.append(Candidate(lines: [(primary, hasNumber ? 1 : 0.84, hasNumber ? primaryWeight : .medium)]))
             if let parts = splitInTwo(primary) {
-                full.append(Candidate(lines: [(parts.0, 0.82, primaryWeight), (parts.1, 0.82, primaryWeight)]))
+                full.append(Candidate(lines: [(parts.0, 0.84, .medium), (parts.1, 0.84, .medium)]))
             }
         }
 
@@ -203,19 +300,19 @@ enum LabelFitter {
         let unconstrained = CGSize(width: 10_000, height: 10_000)
         var cache: [String: CGSize] = [:]
         func measure(_ text: String, _ weight: Font.Weight) -> CGSize {
-            let key = "\(weight == .bold ? "b" : weight == .semibold ? "s" : "m")|\(text)"
+            let key = "\(weight == .semibold ? "s" : weight == .medium ? "m" : "r")|\(text)"
             if let cached = cache[key] { return cached }
-            let resolved = context.resolve(Text(text).font(.system(size: referenceSize, weight: weight, design: .rounded)))
+            let resolved = context.resolve(Text(text).font(.system(size: referenceSize, weight: weight)))
             let measured = resolved.measure(in: unconstrained)
             cache[key] = measured
             return measured
         }
 
         var sizes: [CGFloat] = []
-        var size = preferredSize
-        while size >= 7 {
+        var size = max(preferredSize, minimumSize)
+        while size >= minimumSize {
             sizes.append(size)
-            size *= 0.88
+            size *= 0.9
         }
 
         for group in [full, reduced] {
@@ -229,15 +326,18 @@ enum LabelFitter {
                         width = max(width, m.width * factor)
                         height += m.height * factor
                     }
-                    let spacing = fontSize * 0.05
+                    let spacing = fontSize * 0.04
                     height += spacing * CGFloat(candidate.lines.count - 1)
+                    // Secondary lines may not shrink below the minimum either.
+                    let smallest = candidate.lines.map { fontSize * $0.1 }.min() ?? fontSize
+                    guard smallest >= minimumSize * 0.8 else { continue }
                     // Small safety margin because the linear width scaling is approximate.
-                    if width * 1.04 <= box.width, height <= box.height {
+                    if width * 1.05 <= box.width, height <= box.height {
                         let lines = candidate.lines.map { entry -> Line in
                             let (text, relative, weight) = entry
                             let lineSize = max(6, fontSize * relative)
                             var resolved = context.resolve(
-                                Text(text).font(.system(size: lineSize, weight: weight, design: .rounded))
+                                Text(text).font(.system(size: lineSize, weight: weight))
                             )
                             resolved.shading = .color(color)
                             let measured = resolved.measure(in: unconstrained)

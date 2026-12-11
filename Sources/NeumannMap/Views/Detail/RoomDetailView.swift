@@ -14,7 +14,7 @@ struct RoomDetailView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     header
-                    showOnMapButton
+                    actionButtons
                     descriptionCard
                     nearbySection
                 }
@@ -34,7 +34,7 @@ struct RoomDetailView: View {
                         Label(isFavorite ? "Eltávolítás a kedvencek közül" : "Hozzáadás a kedvencekhez",
                               systemImage: isFavorite ? "star.fill" : "star")
                             .labelStyle(.iconOnly)
-                            .foregroundStyle(isFavorite ? Color.yellow : Palette.accent)
+                            .foregroundStyle(isFavorite ? Color.yellow : Color.primary)
                             .symbolEffect(.bounce, value: isFavorite)
                     }
                 }
@@ -59,47 +59,67 @@ struct RoomDetailView: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: 16) {
-            RoomKindIcon(kind: room.kind, size: 64)
-            VStack(alignment: .leading, spacing: 6) {
+            RoomKindIcon(kind: room.kind, size: 60)
+            VStack(alignment: .leading, spacing: 4) {
                 if let number = room.number {
                     Text(number)
-                        .font(.system(.largeTitle, design: .rounded).weight(.bold))
-                        .foregroundStyle(room.kind.tint)
+                        .font(.largeTitle.weight(.semibold))
+                        .monospacedDigit()
                         .minimumScaleFactor(0.6)
                         .lineLimit(1)
                 }
                 Text(room.displayName)
-                    .font(room.number == nil ? .title2.weight(.bold) : .title3.weight(.semibold))
+                    .font(room.number == nil ? .title2.weight(.semibold) : .headline)
                     .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 6) {
-                    FloorBadge(floor: room.floor)
+                HStack(spacing: 8) {
+                    FloorLabel(floor: room.floor)
+                    Text("·")
                     Text(room.kind.displayName)
-                        .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .foregroundStyle(room.kind.tint)
-                        .background {
-                            Capsule().fill(room.kind.tint.opacity(0.14))
-                        }
                 }
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .padding(.top, 2)
             }
             Spacer(minLength: 0)
         }
         .accessibilityElement(children: .combine)
     }
 
-    private var showOnMapButton: some View {
-        Button {
-            model.showOnMap(room)
-        } label: {
-            Label("Megmutatom a térképen", systemImage: "map.fill")
-                .font(.headline)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 6)
+    private var actionButtons: some View {
+        VStack(spacing: 10) {
+            Button {
+                model.navigate(to: room)
+            } label: {
+                actionLabel("Útvonal ide", "arrow.triangle.turn.up.right.diamond.fill")
+            }
+            .prominentActionStyle()
+
+            HStack(spacing: 10) {
+                Button {
+                    model.setMyLocation(.room(room.id))
+                } label: {
+                    actionLabel("Itt vagyok", "location.fill")
+                }
+                .secondaryActionStyle()
+
+                Button {
+                    model.showOnMap(room)
+                } label: {
+                    actionLabel("Térképen", "map")
+                }
+                .secondaryActionStyle()
+            }
         }
-        .prominentActionStyle()
         .controlSize(.large)
         .tint(Palette.accent)
+    }
+
+    private func actionLabel(_ title: String, _ systemImage: String) -> some View {
+        Label(title, systemImage: systemImage)
+            .font(.body.weight(.semibold))
+            .lineLimit(1)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 4)
     }
 
     private var descriptionCard: some View {
@@ -112,7 +132,7 @@ struct RoomDetailView: View {
                 Label {
                     Text(note).font(.subheadline)
                 } icon: {
-                    Image(systemName: "info.circle.fill").foregroundStyle(Palette.accent)
+                    Image(systemName: "info.circle").foregroundStyle(.secondary)
                 }
             }
 
@@ -128,7 +148,7 @@ struct RoomDetailView: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .fill(Color(uiColor: .secondarySystemGroupedBackground))
         }
     }
@@ -144,19 +164,19 @@ struct RoomDetailView: View {
                 Text("A közelben")
                     .font(.headline)
 
+                let rows: [(Room, String)] = [nearestWC.map { ($0, "Legközelebbi mosdó") },
+                                              nearestStairs.map { ($0, "Legközelebbi lépcső") }].compactMap { $0 }
+                    + neighbours.map { ($0, "Szomszédos") }
                 VStack(spacing: 0) {
-                    if let nearestWC {
-                        nearbyRow(nearestWC, caption: "Legközelebbi mosdó")
-                    }
-                    if let nearestStairs {
-                        nearbyRow(nearestStairs, caption: "Legközelebbi lépcső")
-                    }
-                    ForEach(neighbours) { neighbour in
-                        nearbyRow(neighbour, caption: "Szomszédos")
+                    ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                        if index > 0 {
+                            Divider().padding(.leading, 54)
+                        }
+                        nearbyRow(row.0, caption: row.1)
                     }
                 }
                 .background {
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .fill(Color(uiColor: .secondarySystemGroupedBackground))
                 }
             }
@@ -169,6 +189,7 @@ struct RoomDetailView: View {
         } label: {
             HStack(spacing: 12) {
                 RoomKindIcon(kind: other.kind, size: 30)
+                    .frame(width: 30)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(other.title)
                         .font(.subheadline.weight(.semibold))
@@ -182,7 +203,7 @@ struct RoomDetailView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.tertiary)
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .contentShape(Rectangle())
         }

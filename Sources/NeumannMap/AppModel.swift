@@ -31,6 +31,14 @@ final class AppModel {
     /// Pending zoom request for the map.
     var focusRequest: MapFocusRequest?
 
+    /// Where the user said they are. Set by hand; indoors there is no usable positioning.
+    private(set) var myLocation: RoutePoint?
+    /// The route being shown, if any.
+    private(set) var route: Route?
+    private(set) var routeLegIndex = 0
+    /// While `true`, the next room picked becomes `myLocation`.
+    var isPickingLocation = false
+
     private(set) var favoriteIDs: [String] = []
     private(set) var recentQueries: [String] = []
 
@@ -44,6 +52,56 @@ final class AppModel {
         // Drop ids that no longer exist (e.g. after editing SchoolData).
         favoriteIDs = (defaults.stringArray(forKey: favoritesKey) ?? []).filter { SchoolCatalog.room(id: $0) != nil }
         recentQueries = defaults.stringArray(forKey: recentsKey) ?? []
+
+        // For testing on a device without touch automation: launch with
+        // `-routeTo 2-205` and optionally `-routeFrom 0-28`.
+        if let id = defaults.string(forKey: "routeTo"), let room = SchoolCatalog.room(id: id) {
+            myLocation = defaults.string(forKey: "routeFrom").map(RoutePoint.room)
+            navigate(to: room)
+        }
+    }
+
+    // MARK: - Route
+
+    /// Plans a route from `myLocation` (the entrance if unknown) to `room`.
+    func navigate(to room: Room) {
+        detailRoom = nil
+        selectedTab = .map
+        isPickingLocation = false
+        focusRequest = nil
+        route = RoutePlanner.route(from: myLocation ?? .entrance, to: .room(room.id))
+        if route == nil {
+            // Already there.
+            showOnMap(room)
+        } else {
+            highlightedRoomID = nil
+            selectLeg(0)
+        }
+    }
+
+    func setMyLocation(_ point: RoutePoint) {
+        myLocation = point
+        detailRoom = nil
+        selectedTab = .map
+        isPickingLocation = false
+        highlightedRoomID = nil
+        if let destination = route?.destination {
+            route = RoutePlanner.route(from: point, to: destination)
+            routeLegIndex = 0
+        }
+        selectedFloor = point.floor
+    }
+
+    func selectLeg(_ index: Int) {
+        guard let route, route.legs.indices.contains(index) else { return }
+        routeLegIndex = index
+        selectedFloor = route.legs[index].floor
+    }
+
+    func endRoute() {
+        route = nil
+        routeLegIndex = 0
+        isPickingLocation = false
     }
 
     // MARK: - Navigation
@@ -51,6 +109,10 @@ final class AppModel {
     /// Search result / favourite / neighbour tapped: switch to the map, zoom to the room,
     /// highlight it and open its detail sheet.
     func show(_ room: Room) {
+        if isPickingLocation {
+            setMyLocation(.room(room.id))
+            return
+        }
         selectedTab = .map
         selectedFloor = room.floor
         highlightedRoomID = room.id
@@ -69,6 +131,10 @@ final class AppModel {
 
     /// Room tapped directly on the map: highlight + detail sheet, no zoom jump.
     func selectOnMap(_ room: Room) {
+        if isPickingLocation {
+            setMyLocation(.room(room.id))
+            return
+        }
         highlightedRoomID = room.id
         detailRoom = room
     }
@@ -80,6 +146,10 @@ final class AppModel {
     func selectFloor(_ floor: Floor) {
         guard floor != selectedFloor else { return }
         selectedFloor = floor
+        if let index = route?.legs.firstIndex(where: { $0.floor == floor }),
+           route?.legs[routeLegIndex].floor != floor {
+            routeLegIndex = index
+        }
         if let id = highlightedRoomID, SchoolCatalog.room(id: id)?.floor != floor {
             highlightedRoomID = nil
         }

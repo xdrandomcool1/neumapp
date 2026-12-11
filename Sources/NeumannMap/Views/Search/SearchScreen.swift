@@ -76,13 +76,13 @@ struct SearchScreen: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(Self.quickFilters) { filter in
-                            FilterChip(title: filter.title, systemImage: filter.kind.symbolName, tint: filter.kind.tint) {
+                            FilterChip(title: filter.title, kind: filter.kind) {
                                 query = filter.query
                             }
                         }
                     }
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 6)
+                    .padding(.vertical, 4)
                 }
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
@@ -119,16 +119,12 @@ struct SearchScreen: View {
             Section {
                 ForEach(Floor.allCases) { floor in
                     NavigationLink(value: floor) {
-                        Label {
-                            HStack {
-                                Text(floor.name)
-                                Spacer()
-                                Text("\(SchoolCatalog.roomCount(on: floor)) helyiség")
-                                    .foregroundStyle(.secondary)
-                            }
-                        } icon: {
-                            Image(systemName: "square.stack.3d.up.fill")
-                                .foregroundStyle(Palette.accent)
+                        HStack {
+                            FloorLabel(floor: floor)
+                            Spacer()
+                            Text("\(SchoolCatalog.roomCount(on: floor)) helyiség")
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -155,7 +151,7 @@ struct SearchScreen: View {
                 Text(example).font(.subheadline).foregroundStyle(.secondary)
             }
         } icon: {
-            Image(systemName: systemImage).foregroundStyle(Palette.accent)
+            Image(systemName: systemImage).foregroundStyle(.secondary)
         }
     }
 
@@ -175,7 +171,8 @@ struct SearchScreen: View {
                         }
                     }
                 } header: {
-                    Label(group.floor.name, systemImage: "square.stack.3d.up.fill")
+                    FloorLabel(floor: group.floor)
+                        .textCase(nil)
                 }
             }
         }

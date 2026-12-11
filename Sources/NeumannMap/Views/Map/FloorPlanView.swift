@@ -7,6 +7,7 @@ struct FloorPlanView: View {
     let plan: FloorPlan
     @Binding var viewport: MapViewport
     let highlightedRoomID: String?
+    let overlay: RouteOverlay
     let focusRequest: MapFocusRequest?
     /// Area covered by floating controls / bars; the plan is fitted inside the rest.
     let contentInsets: EdgeInsets
@@ -36,7 +37,8 @@ struct FloorPlanView: View {
                 offset: viewport.offset,
                 highlightedRoomID: highlightedRoomID,
                 scheme: colorScheme,
-                reduceMotion: reduceMotion
+                reduceMotion: reduceMotion,
+                overlay: overlay
             )
             .contentShape(Rectangle())
             .gesture(tapGesture(layout: layout))
@@ -53,8 +55,14 @@ struct FloorPlanView: View {
                 let newLayout = PlanLayout(plan: plan, viewSize: newSize, insets: contentInsets)
                 handleFocus(focusRequest, layout: newLayout)
             }
+            .onChange(of: layout.isRotated) { _, _ in
+                // The plan was turned (device rotated): the old offset means nothing any more.
+                if focusRequest == nil { viewport = .fitted }
+            }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(plan.floor.name) alaprajza")
+            .accessibilityLabel(layout.isRotated
+                                ? "\(plan.floor.name) alaprajza, elforgatva: a bejárat a bal oldalon van"
+                                : "\(plan.floor.name) alaprajza")
             .accessibilityHint("Két ujjal nagyíthatsz, koppintással kiválaszthatsz egy helyiséget. A Keresés lapon a helyiségek listája is elérhető.")
         }
     }
@@ -173,6 +181,7 @@ struct PlanCanvas: View, Animatable {
     let highlightedRoomID: String?
     let scheme: ColorScheme
     let reduceMotion: Bool
+    let overlay: RouteOverlay
 
     var animatableData: AnimatablePair<CGFloat, AnimatablePair<CGFloat, CGFloat>> {
         get { AnimatablePair(zoom, AnimatablePair(offset.width, offset.height)) }
@@ -189,7 +198,8 @@ struct PlanCanvas: View, Animatable {
             layout: layout,
             viewport: viewport,
             highlightedRoomID: highlightedRoomID,
-            scheme: scheme
+            scheme: scheme,
+            overlay: overlay
         )
         let highlightedRoom = highlightedRoomID.flatMap { id in plan.rooms.first { $0.id == id } }
 
@@ -200,10 +210,11 @@ struct PlanCanvas: View, Animatable {
 
             if let room = highlightedRoom {
                 let rect = layout.viewRect(room.frame, viewport).insetBy(dx: -4, dy: -4)
-                PulsingOutline(
-                    cornerRadius: min(10, max(3, 0.45 * layout.scale(viewport))) + 4,
+                SelectionRing(
+                    cornerRadius: min(6, max(1.5, 0.35 * layout.scale(viewport))) + 4,
                     reduceMotion: reduceMotion
                 )
+                .id(room.id)
                 .frame(width: max(rect.width, 1), height: max(rect.height, 1))
                 .position(x: rect.midX, y: rect.midY)
                 .allowsHitTesting(false)
@@ -212,30 +223,30 @@ struct PlanCanvas: View, Animatable {
     }
 }
 
-/// Animated outline around the selected room.
-struct PulsingOutline: View {
+/// Outline around the selected room. It rings out once when a room is selected (drawing
+/// the eye to it) and then stays still.
+struct SelectionRing: View {
     let cornerRadius: CGFloat
     let reduceMotion: Bool
+    @State private var rang = false
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         ZStack {
             if !reduceMotion {
                 shape
-                    .stroke(Palette.highlight, lineWidth: 3)
-                    .phaseAnimator([false, true]) { content, expanded in
-                        content
-                            .scaleEffect(expanded ? 1.18 : 1.0)
-                            .opacity(expanded ? 0 : 0.9)
-                    } animation: { expanded in
-                        expanded ? .easeOut(duration: 1.1) : .linear(duration: 0.01)
-                    }
+                    .stroke(Palette.highlight, lineWidth: 2)
+                    .scaleEffect(rang ? 1.25 : 1)
+                    .opacity(rang ? 0 : 0.8)
             }
             shape
-                .stroke(Color.white, lineWidth: 5)
-                .shadow(color: Palette.highlight.opacity(0.8), radius: 6)
+                .stroke(Color(light: 0xFFFFFF, dark: 0x0E1115), lineWidth: 5)
             shape
-                .stroke(Palette.highlight, lineWidth: 3)
+                .stroke(Palette.highlight, lineWidth: 2.5)
+        }
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeOut(duration: 0.8)) { rang = true }
         }
     }
 }

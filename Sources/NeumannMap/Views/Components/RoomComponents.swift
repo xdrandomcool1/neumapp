@@ -1,37 +1,63 @@
 import SwiftUI
 import NeumannCore
 
-/// Rounded-square icon in the room type's colour with its SF Symbol.
+/// Rounded-square tile in the room's map colour with the room type's symbol, so lists and
+/// the detail sheet use the same colours as the map.
 struct RoomKindIcon: View {
     let kind: RoomKind
     var size: CGFloat = 36
 
     var body: some View {
-        RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
-            .fill(kind.tint.gradient)
+        RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
+            .fill(kind.category.fill)
+            .overlay {
+                RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
+                    .strokeBorder(kind.category.ink.opacity(0.12), lineWidth: 0.5)
+            }
             .frame(width: size, height: size)
             .overlay {
                 Image(systemName: kind.symbolName)
-                    .font(.system(size: size * 0.46, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .font(.system(size: size * 0.44, weight: .medium))
+                    .foregroundStyle(kind.category.ink)
             }
             .accessibilityHidden(true)
     }
 }
 
-/// Small capsule with the floor name, e.g. "I. emelet".
-struct FloorBadge: View {
+/// Lift-button style floor key: "F", "1", "2". The app's recurring floor marker.
+struct FloorKey: View {
+    let floor: Floor
+    var size: CGFloat = 20
+
+    var body: some View {
+        Text(floor.badge)
+            .font(.system(size: size * 0.55, weight: .semibold))
+            .monospacedDigit()
+            .foregroundStyle(Palette.accent)
+            .frame(width: size, height: size)
+            .background {
+                RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
+                    .fill(Palette.accent.opacity(0.12))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
+                    .strokeBorder(Palette.accent.opacity(0.28), lineWidth: 0.75)
+            }
+            .accessibilityLabel(floor.name)
+    }
+}
+
+/// Floor key + floor name, e.g. [1] I. emelet.
+struct FloorLabel: View {
     let floor: Floor
 
     var body: some View {
-        Text(floor.name)
-            .font(.caption.weight(.semibold))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .foregroundStyle(Palette.accent)
-            .background {
-                Capsule().fill(Palette.accent.opacity(0.13))
-            }
+        HStack(spacing: 8) {
+            FloorKey(floor: floor)
+            Text(floor.name)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(floor.name)
     }
 }
 
@@ -46,10 +72,10 @@ struct RoomRow: View {
             RoomKindIcon(kind: room.kind)
             VStack(alignment: .leading, spacing: 2) {
                 Text(room.title)
-                    .font(.body.weight(.semibold))
+                    .font(.body.weight(.medium))
                     .foregroundStyle(.primary)
                     .lineLimit(2)
-                Text(subtitle)
+                Text(room.kind.displayName)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -58,45 +84,47 @@ struct RoomRow: View {
             if isFavorite {
                 Image(systemName: "star.fill")
                     .font(.footnote)
-                    .foregroundStyle(.yellow)
+                    .foregroundStyle(.secondary)
                     .accessibilityLabel("Kedvenc")
             }
-            Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.tertiary)
-                .accessibilityHidden(true)
+            if showsFloor {
+                FloorKey(floor: room.floor, size: 24)
+            }
         }
         .padding(.vertical, 2)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
-
-    private var subtitle: String {
-        showsFloor ? "\(room.floor.name) · \(room.kind.displayName)" : room.kind.displayName
-    }
 }
 
-/// Tappable capsule used for quick filters.
+/// Tappable capsule used for quick filters (neutral; the icon carries the room colour).
 struct FilterChip: View {
     let title: String
-    let systemImage: String
-    let tint: Color
+    let kind: RoomKind
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Label(title, systemImage: systemImage)
-                .font(.subheadline.weight(.semibold))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .foregroundStyle(tint)
-                .background {
-                    Capsule().fill(tint.opacity(0.14))
-                }
-                .overlay {
-                    Capsule().strokeBorder(tint.opacity(0.25), lineWidth: 0.5)
-                }
-                .contentShape(Capsule())
+            HStack(spacing: 6) {
+                Image(systemName: kind.symbolName)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(kind.category.ink)
+                    .frame(width: 24, height: 24)
+                    .background(Circle().fill(kind.category.fill))
+                Text(title)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.primary)
+            }
+            .padding(.leading, 4)
+            .padding(.trailing, 12)
+            .frame(height: 36)
+            .background {
+                Capsule().fill(Color(uiColor: .secondarySystemGroupedBackground))
+            }
+            .overlay {
+                Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
+            }
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
     }
